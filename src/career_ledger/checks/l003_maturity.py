@@ -13,8 +13,8 @@ LABELS = {
 
 def check(ws: Workspace) -> list[Finding]:
     out = []
-    for file, resume in ws.resumes.items():
-        for location, bullet in resume.claims():
+    for file in ws.documents():
+        for location, bullet in ws.claims(file):
             text = bullet.text.lower()
             for fact_id in bullet.facts:
                 fact = ws.facts.get(fact_id)

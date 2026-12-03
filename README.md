@@ -11,7 +11,7 @@ An LLM that polishes a resume makes this worse, because it optimizes the wording
 career-ledger separates the two jobs:
 
 - The **ledger** holds facts. Each fact has an ID, a verification status, a maturity level, an ownership level, evidence, and metrics.
-- The **resume** is derived data. Each claim cites the fact IDs it relies on.
+- The **resume** and the **interview answers** are derived data. Each claim cites the fact IDs it relies on.
 - The **linter** is deterministic code. It does not call a model. It blocks claims that the ledger does not support.
 
 An LLM can still write and rephrase. The linter decides what is allowed to ship.
@@ -32,7 +32,8 @@ uv pip install --python .venv/bin/python -e .
 
 - `check` runs every lint rule. It exits with code 1 when it finds a problem.
 - `render` writes one HTML file per resume. With `--pdf` it also writes a PDF through headless Chrome or Chromium and checks the PDF against the source. Set `CHROME_BIN` if the browser is not on the path.
-- `trace` lists every claim that cites one fact. Use it before you change a fact.
+- `trace` lists every claim that cites one fact, in resumes and in interview answers. Use it before you change a fact.
+- `intake` and `draft` use a model. Both are described below.
 
 The example candidate is fictional. Every name, employer and number in `examples/` is invented.
 
@@ -96,6 +97,60 @@ max_pages: 2
 sensitive_patterns:
   - {name: internal project code, pattern: "PROJ-[A-Z]+"}
 ```
+
+## Interview answers
+
+Spoken answers drift the same way resumes do. Put them under `answers/`, one file per project and language:
+
+```yaml
+language: en
+project: parcel-tracking
+answers:
+  - id: overview-30s
+    question: Tell me about the parcel pipeline in 30 seconds.
+    text: >
+      I own the parcel-event pipeline at Northwind Parcel. It merges scan events from 14 carriers
+      into one model. I added deduplication by event key, and the duplicate rate dropped
+      from 3.2% to about 0.1%.
+    facts: [TRK-001, TRK-002]
+```
+
+`ledger check` applies rules L001 to L008 to every answer. Files of the same project are treated as language versions and must state the same numbers.
+
+## Intake: from notes to facts
+
+`ledger intake` reads free-text notes about a project. A model proposes facts and asks the follow-up questions a careful interviewer would ask. You answer, and it refines the facts.
+
+The model proposes; it cannot verify:
+
+- Code assigns the fact IDs.
+- Code stores every fact as `pending`, with no evidence. A pending fact cannot be cited (L002).
+- A fact becomes citable after a person adds evidence and sets `status: verified`.
+- Code checks that every number in a claim has a metric (I001). A gap goes back to the model.
+
+Try it without an API key. The example replays recorded turns and answers, written by hand for the demo:
+
+```bash
+.venv/bin/ledger intake examples/alex-chen --project route-eta --employer "Northwind Parcel" \
+  --notes examples/alex-chen/intake/route-eta.notes.md \
+  --replay examples/alex-chen/intake/route-eta.replay.json --dry-run
+```
+
+```text
+Q: Which error measure do the 9 and 4 hours refer to, and over which time window was each one measured?
+A: Median absolute error. Before: March 2026. After: June 2026.
+
+Q: Is there a record that links the drop in support tickets to this project?
+A: No. The ticket drop happened in the same quarter, but nobody measured the link.
+...
+- id: ROU-003
+  claim: Support tickets about late parcels dropped by about 20% in the same quarter.
+  status: pending
+  maturity: production
+  ownership: team
+```
+
+Without `--replay`, the command calls Claude and asks the questions in the terminal.
 
 ## Drafting with a model
 
@@ -176,5 +231,7 @@ The command exits with code 1 when it finds a problem, so it can gate a CI job.
 
 1. Ledger schema, loader, L001, L002, L004, L006. **Done.**
 2. HTML and PDF rendering, L003, L005, L007, L008, L009, CI. **Done.**
-3. The draft loop: a model writes, the linter gates. **Done.** The Claude path is covered by tests through recorded drafts; it has not been run against the live API in this repository's CI.
-4. Guided intake that turns answers into ledger facts, and the same checks for interview answers.
+3. The draft loop: a model writes, the linter gates. **Done.**
+4. Intake from notes to pending facts, and the same checks for interview answers. **Done.**
+
+The Claude paths of `draft` and `intake` are covered by tests through recorded turns. They have not been run against the live API in this repository's CI.

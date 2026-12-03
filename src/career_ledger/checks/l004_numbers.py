@@ -24,8 +24,8 @@ def _mismatch(claim: NumberClaim, metric: Metric) -> str | None:
 
 def check(ws: Workspace) -> list[Finding]:
     out = []
-    for file, resume in ws.resumes.items():
-        for location, bullet in resume.claims():
+    for file in ws.documents():
+        for location, bullet in ws.claims(file):
             metrics = [m for fid in bullet.facts if fid in ws.facts for m in ws.facts[fid].metrics]
             for claim in extract(bullet.text):
                 same_value = [m for m in metrics if m.value == claim.value and m.max == claim.max]

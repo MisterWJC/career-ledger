@@ -1,0 +1,16 @@
+# Fictional interview answers. Each answer cites the facts it relies on, like a resume line.
+language: en
+project: parcel-tracking
+answers:
+  - id: overview-30s
+    question: Tell me about the parcel pipeline in 30 seconds.
+    text: >
+      I own the parcel-event pipeline at Northwind Parcel. It merges scan events from 14 carriers
+      into one model. The main problem was duplicate events. I added deduplication by event key,
+      and the duplicate rate dropped from 3.2% to about 0.1%.
+    facts: [TRK-001, TRK-002]
+  - id: late-events
+    question: What happens when events arrive late?
+    text: >
+      A daily backfill job replays late-arriving events. I was the main contributor to that job.
+    facts: [TRK-003]

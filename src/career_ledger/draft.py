@@ -8,10 +8,9 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from .checks import Finding, run_all
+from .llm import DEFAULT_MODEL, ClaudeSession, ModelError
 from .schema import Bullet, Experience, Resume
 from .workspace import Workspace
-
-DEFAULT_MODEL = "claude-opus-5-5"
 
 SYSTEM = """You write resumes from a fact ledger. A deterministic linter checks your draft after you write it, \
 and a draft that fails is sent back to you with the findings.
@@ -52,69 +51,15 @@ class Draft(BaseModel):
     experience: list[DraftExperience]
 
 
-class DraftError(Exception):
-    """The model could not produce a usable draft."""
-
-
 class Drafter(Protocol):
     def start(self, system: str, prompt: str) -> Draft: ...
 
     def revise(self, feedback: str) -> Draft: ...
 
 
-class AnthropicDrafter:
-    """Drafter backed by the Claude API. It keeps the conversation, so each revision sees the earlier drafts."""
-
-    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "medium"):
-        import anthropic  # optional dependency: pip install "career-ledger[draft]"
-
-        self._client = anthropic.Anthropic()  # credentials come from the environment
-        self._model, self._effort = model, effort
-        self._system = ""
-        self._messages: list[dict] = []
-
-    def start(self, system: str, prompt: str) -> Draft:
-        self._system = system
-        self._messages = [{"role": "user", "content": prompt}]
-        return self._call()
-
-    def revise(self, feedback: str) -> Draft:
-        self._messages.append({"role": "user", "content": feedback})
-        return self._call()
-
-    def _call(self) -> Draft:
-        import anthropic
-
-        try:
-            response = self._parse()
-        except anthropic.AuthenticationError as exc:
-            raise DraftError("no valid Claude API credentials; set ANTHROPIC_API_KEY") from exc
-        except anthropic.RateLimitError as exc:
-            raise DraftError("the Claude API rate limit was hit; try again later") from exc
-        except anthropic.APIStatusError as exc:
-            raise DraftError(f"the Claude API returned status {exc.status_code}: {exc.message}") from exc
-        except anthropic.APIConnectionError as exc:
-            raise DraftError("the Claude API could not be reached") from exc
-        if response.stop_reason == "refusal":
-            raise DraftError("the model declined the request")
-        if response.stop_reason == "max_tokens" or response.parsed_output is None:
-            raise DraftError(f"the model returned no complete draft (stop_reason={response.stop_reason})")
-        # Append the full content, not only the text. The API needs the thinking blocks back unchanged.
-        self._messages.append({"role": "assistant", "content": response.content})
-        return response.parsed_output
-
-    def _parse(self):
-        return self._client.beta.messages.parse(
-            model=self._model,
-            max_tokens=16000,
-            system=self._system,
-            messages=self._messages,
-            output_format=Draft,
-            output_config={"effort": self._effort},
-            # If a safety classifier declines the request, the API retries it on a fallback model.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
+def claude_drafter(model: str = DEFAULT_MODEL, effort: str = "medium") -> Drafter:
+    """Drafter backed by the Claude API."""
+    return ClaudeSession(Draft, model=model, effort=effort)
 
 
 class ReplayDrafter:
@@ -133,7 +78,7 @@ class ReplayDrafter:
 
     def _next(self) -> Draft:
         if not self._drafts:
-            raise DraftError("the replay has no more drafts")
+            raise ModelError("the replay has no more drafts")
         return self._drafts.pop(0)
 
 

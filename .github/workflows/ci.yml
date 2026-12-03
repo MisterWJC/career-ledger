@@ -20,6 +20,11 @@ jobs:
           ledger draft examples/alex-chen
           --jd examples/alex-chen/roles/harbor-freight-data-platform/jd.md
           --replay examples/alex-chen/roles/harbor-freight-data-platform/replay.json
+      - name: Run the intake loop on recorded turns
+        run: >
+          ledger intake examples/alex-chen --project route-eta --employer "Northwind Parcel"
+          --notes examples/alex-chen/intake/route-eta.notes.md
+          --replay examples/alex-chen/intake/route-eta.replay.json --dry-run
       - uses: actions/upload-artifact@v4
         with:
           name: example-resumes

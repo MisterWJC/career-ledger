@@ -10,6 +10,7 @@ import yaml
 from career_ledger.checks import run_all
 from career_ledger.cli import main
 from career_ledger.draft import ReplayDrafter, draft_resume
+from career_ledger.intake import ReplayInterviewer, run_intake, to_project
 from career_ledger.numbers import extract
 from career_ledger.render import find_chrome, render_all, to_html
 from career_ledger.workspace import WorkspaceError, load
@@ -219,6 +220,61 @@ class DraftLoopTests(unittest.TestCase):
         prompt = build_prompt(self.ws, self.base, self.jd)
         self.assertIn("TRK-001", prompt)
         self.assertNotIn("TRK-004", prompt)  # pending
+
+
+class AnswerTests(unittest.TestCase):
+    def check(self, en: str, zh: str | None = None) -> set[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ledger" / "projects").mkdir(parents=True)
+            (root / "answers").mkdir()
+            dump = lambda data: yaml.safe_dump(data, allow_unicode=True)
+            (root / "ledger" / "projects" / "demo.yaml").write_text(dump(LEDGER), encoding="utf-8")
+            for language, text in (("en", en), ("zh", zh)):
+                if text is not None:
+                    answer = {"id": "a1", "question": "What did you do?", "text": text, "facts": ["DEM-001"]}
+                    data = {"language": language, "project": "demo", "answers": [answer]}
+                    (root / "answers" / f"demo.{language}.yaml").write_text(dump(data), encoding="utf-8")
+            return {f.rule for f in run_all(load(root))}
+
+    def test_answer_follows_the_same_rules(self):
+        self.assertEqual(self.check("I migrated 300+ jobs and cut runtime by about 40%."), set())
+        self.assertEqual(self.check("I migrated 900 jobs."), {"L004"})
+        self.assertEqual(self.check("I migrated every job alone."), {"L006"})
+
+    def test_answer_language_versions_must_match(self):
+        self.assertEqual(self.check("I migrated 300+ jobs.", "我迁移了 300+ 个作业。"), set())
+        self.assertEqual(self.check("I migrated 300+ jobs.", "我迁移了作业。"), {"L008"})
+
+
+class IntakeTests(unittest.TestCase):
+    REPLAY = EXAMPLE / "intake" / "route-eta.replay.json"
+
+    def setUp(self):
+        self.replay = json.loads(self.REPLAY.read_text(encoding="utf-8"))
+        self.notes = (EXAMPLE / "intake" / "route-eta.notes.md").read_text(encoding="utf-8")
+
+    def test_questions_are_asked_and_answers_go_back(self):
+        interviewer = ReplayInterviewer(self.replay["turns"])
+        answers = list(self.replay["answers"])
+        result = run_intake(self.notes, interviewer, ask=lambda q: answers.pop(0))
+        self.assertEqual(len(result.asked), 4)
+        self.assertEqual(result.open_questions, [])
+        self.assertEqual(result.findings, [])
+        self.assertIn("I001", interviewer.feedback[0])  # the first turn states 4 hours without a metric
+        self.assertIn("Median absolute error", interviewer.feedback[0])
+
+    def test_without_answers_the_gap_is_reported(self):
+        result = run_intake(self.notes, ReplayInterviewer(self.replay["turns"]), ask=None, max_rounds=1)
+        self.assertEqual({f.rule for f in result.findings}, {"I001"})
+        self.assertEqual(len(result.open_questions), 4)
+
+    def test_facts_are_stored_as_pending_with_new_ids(self):
+        result = run_intake(self.notes, ReplayInterviewer(self.replay["turns"][1:]), ask=None)
+        project = to_project("route-eta", "Northwind Parcel", result.facts, {"ROU-001", "ROU-007", "TRK-001"})
+        self.assertEqual([f.id for f in project.facts], ["ROU-008", "ROU-009", "ROU-010"])
+        self.assertEqual({f.status for f in project.facts}, {"pending"})
+        self.assertTrue(all(not f.evidence for f in project.facts))
 
 
 class WorkspaceTests(unittest.TestCase):

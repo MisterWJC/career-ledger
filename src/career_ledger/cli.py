@@ -13,7 +13,7 @@ def _check(ws, args) -> int:
     findings = run_all(ws)
     for finding in findings:
         print(finding)
-    print(f"{len(ws.facts)} facts, {len(ws.resumes)} resume(s), {len(findings)} finding(s)")
+    print(f"{len(ws.facts)} facts, {len(ws.resumes)} resume(s), {len(ws.answers)} answer file(s), {len(findings)} finding(s)")
     return 1 if findings else 0
 
 
@@ -37,7 +37,8 @@ def _draft(ws, args) -> int:
 
     import yaml
 
-    from .draft import AnthropicDrafter, DraftError, ReplayDrafter, draft_resume
+    from .draft import ReplayDrafter, claude_drafter, draft_resume
+    from .llm import ModelError
 
     base = ws.resumes.get(args.base)
     if base is None:
@@ -47,12 +48,12 @@ def _draft(ws, args) -> int:
         if args.replay:
             drafter = ReplayDrafter(json.loads(args.replay.read_text(encoding="utf-8")))
         else:
-            drafter = AnthropicDrafter(model=args.model, effort=args.effort)
+            drafter = claude_drafter(model=args.model, effort=args.effort)
         result = draft_resume(ws, base, args.jd.read_text(encoding="utf-8"), drafter, max_rounds=args.max_rounds)
     except ImportError:
         print('error: the Claude API client is missing; run: pip install "career-ledger[draft]"', file=sys.stderr)
         return 2
-    except DraftError as exc:
+    except ModelError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for number, findings in enumerate(result.rounds, 1):
@@ -70,13 +71,65 @@ def _draft(ws, args) -> int:
     return 0
 
 
+def _intake(ws, args) -> int:
+    import json
+
+    import yaml
+
+    from .intake import ReplayInterviewer, claude_interviewer, run_intake, to_project
+    from .llm import ModelError
+
+    ask = None
+    try:
+        if args.replay:
+            replay = json.loads(args.replay.read_text(encoding="utf-8"))
+            interviewer, recorded = ReplayInterviewer(replay["turns"]), list(replay.get("answers", []))
+
+            def ask(question: str) -> str:
+                answer = recorded.pop(0) if recorded else ""
+                print(f"Q: {question}\nA: {answer}\n")
+                return answer
+        else:
+            interviewer = claude_interviewer(model=args.model, effort=args.effort)
+            if sys.stdin.isatty() and not args.no_questions:
+                ask = lambda question: input(f"Q: {question}\nA: ")  # noqa: E731
+        result = run_intake(args.notes.read_text(encoding="utf-8"), interviewer, ask, max_rounds=args.max_rounds)
+    except ImportError:
+        print('error: the Claude API client is missing; run: pip install "career-ledger[draft]"', file=sys.stderr)
+        return 2
+    except ModelError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    project = to_project(args.project, args.employer, result.facts, set(ws.facts))
+    text = yaml.safe_dump(project.model_dump(mode="json", exclude_defaults=True), allow_unicode=True, sort_keys=False)
+    for finding in result.findings:
+        print(f"{finding.location}: {finding.rule} {finding.message}")
+    for question in result.open_questions:
+        print(f"open question: {question}")
+    if args.dry_run:
+        print(text, end="")
+        print(f"{len(project.facts)} pending fact(s); dry run, nothing was written")
+        return 0
+    target = ws.root / "ledger" / "projects" / f"{args.project}.yaml"
+    if target.exists():
+        target = target.with_name(f"{args.project}.intake.yaml")
+    if target.exists():
+        print(f"error: {target} exists; merge it into the project file first", file=sys.stderr)
+        return 2
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    print(f"wrote {len(project.facts)} pending fact(s) to {target}")
+    print("A fact becomes citable after you add evidence and set its status to verified.")
+    return 0
+
+
 def _trace(ws, args) -> int:
     fact = ws.facts.get(args.fact_id)
     if fact is None:
         print(f"error: fact {args.fact_id} is not in the ledger", file=sys.stderr)
         return 2
     print(f"{fact.id} [{fact.status}, {fact.maturity}, {fact.ownership}] {fact.claim}")
-    uses = [(f, loc) for f, r in ws.resumes.items() for loc, b in r.claims() if fact.id in b.facts]
+    uses = [(f, loc) for f in ws.documents() for loc, b in ws.claims(f) if fact.id in b.facts]
     for file, location in uses:
         print(f"  {file}: {location}")
     print(f"{len(uses)} use(s)")
@@ -114,9 +167,22 @@ def main(argv: list[str] | None = None) -> int:
     draft.add_argument("--replay", type=Path, help="replay recorded drafts from a JSON file instead of calling the model")
     draft.set_defaults(func=_draft)
 
+    intake = sub.add_parser("intake", help="turn project notes into pending facts and follow-up questions")
+    intake.add_argument("workspace", type=Path)
+    intake.add_argument("--project", required=True, help="project name, used for the file name and the fact ID prefix")
+    intake.add_argument("--employer", required=True)
+    intake.add_argument("--notes", type=Path, required=True, help="free-text notes about the project")
+    intake.add_argument("--max-rounds", type=int, default=3)
+    intake.add_argument("--no-questions", action="store_true", help="do not ask follow-up questions")
+    intake.add_argument("--dry-run", action="store_true", help="print the facts instead of writing them")
+    intake.add_argument("--model", default="claude-opus-5-5")
+    intake.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    intake.add_argument("--replay", type=Path, help="replay recorded turns and answers from a JSON file")
+    intake.set_defaults(func=_intake)
+
     args = parser.parse_args(argv)
     try:
-        ws = load(args.workspace)
+        ws = load(args.workspace, allow_empty=args.command == "intake")
     except WorkspaceError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

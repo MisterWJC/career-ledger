@@ -1,0 +1,15 @@
+# 虚构的面试口述稿。每段回答和简历一样，标明它依据的事实。
+language: zh
+project: parcel-tracking
+answers:
+  - id: overview-30s
+    question: 用 30 秒介绍一下包裹事件管道。
+    text: >
+      我在 Northwind Parcel 负责包裹事件管道，它把 14 家承运商的扫描事件汇总到一个模型里。
+      主要问题是重复事件。我加了按事件键去重，重复比例从 3.2% 降到约 0.1%。
+    facts: [TRK-001, TRK-002]
+  - id: late-events
+    question: 事件迟到了怎么办？
+    text: >
+      每天有一个回补作业重放迟到的事件，我是这个作业的主要贡献者。
+    facts: [TRK-003]

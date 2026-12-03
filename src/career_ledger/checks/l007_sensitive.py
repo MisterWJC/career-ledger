@@ -15,7 +15,7 @@ def check(ws: Workspace) -> list[Finding]:
     patterns = [("absolute money amount", MONEY)]
     patterns += [(p.name, re.compile(p.pattern)) for p in ws.config.sensitive_patterns]
     out = []
-    for file in ws.resumes:
+    for file in ws.documents():
         for location, text in ws.texts(file):
             for name, pattern in patterns:
                 if pattern.search(text):

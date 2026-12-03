@@ -74,6 +74,24 @@ class Bullet(Strict):
     facts: list[str] = []
 
 
+class Answer(Strict):
+    id: str
+    question: str
+    text: str
+    facts: list[str] = []
+
+
+class AnswerSet(Strict):
+    """Spoken interview answers for one project, in one language."""
+
+    language: str
+    project: str
+    answers: list[Answer]
+
+    def claims(self) -> list[tuple[str, Bullet]]:
+        return [(f"answers[{a.id}]", Bullet(text=a.text, facts=a.facts)) for a in self.answers]
+
+
 class Experience(Strict):
     employer: str
     title: str

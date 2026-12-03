@@ -1,0 +1,31 @@
+{
+  "turns": [
+    {
+      "facts": [
+        {"claim": "Alex rebuilt the daily delivery-time prediction job as an hourly job.", "maturity": "production", "ownership": "main_contributor", "metrics": []},
+        {"claim": "The prediction error dropped from about 9 hours to about 4 hours.", "maturity": "production", "ownership": "main_contributor", "metrics": [{"name": "error_hours_before", "value": 9, "max": null, "unit": "hours", "qualifier": "approx"}]},
+        {"claim": "Support tickets about late parcels dropped by about 20%.", "maturity": "production", "ownership": "team", "metrics": [{"name": "ticket_reduction", "value": 20, "max": null, "unit": "percent", "qualifier": "approx"}]}
+      ],
+      "questions": [
+        "Which error measure do the 9 and 4 hours refer to, and over which time window was each one measured?",
+        "Does the hourly job run in production today, or was it a pilot?",
+        "What did the analyst do, and what did you do yourself?",
+        "Is there a record that links the drop in support tickets to this project?"
+      ]
+    },
+    {
+      "facts": [
+        {"claim": "Alex rebuilt the daily delivery-time prediction job as an hourly job.", "maturity": "production", "ownership": "owner", "metrics": []},
+        {"claim": "The median absolute error of the delivery-time prediction dropped from about 9 hours to about 4 hours.", "maturity": "production", "ownership": "owner", "metrics": [{"name": "median_abs_error_hours_before", "value": 9, "max": null, "unit": "hours", "qualifier": "approx"}, {"name": "median_abs_error_hours_after", "value": 4, "max": null, "unit": "hours", "qualifier": "approx"}]},
+        {"claim": "Support tickets about late parcels dropped by about 20% in the same quarter.", "maturity": "production", "ownership": "team", "metrics": [{"name": "ticket_reduction", "value": 20, "max": null, "unit": "percent", "qualifier": "approx"}]}
+      ],
+      "questions": []
+    }
+  ],
+  "answers": [
+    "Median absolute error. Before: March 2026. After: June 2026.",
+    "It runs in production since May 2026.",
+    "I wrote the job and the model features. The analyst only validated the error numbers.",
+    "No. The ticket drop happened in the same quarter, but nobody measured the link."
+  ]
+}
