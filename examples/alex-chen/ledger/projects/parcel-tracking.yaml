@@ -1,0 +1,42 @@
+# Fictional project at a fictional logistics company.
+project: parcel-tracking
+employer: Northwind Parcel
+facts:
+  - id: TRK-001
+    claim: Alex owns the parcel-event pipeline that merges scan events from carrier APIs.
+    status: verified
+    maturity: production
+    ownership: owner
+    evidence:
+      - {type: code, ref: "tracking-pipeline@4f2a9c1:dags/parcel_events.py", date: 2026-10-02}
+    metrics:
+      - {name: carriers, value: 14, unit: count, qualifier: exact}
+
+  - id: TRK-002
+    claim: Deduplication by event key cut duplicate scan events in the reporting tables.
+    status: verified
+    maturity: production
+    ownership: owner
+    evidence:
+      - {type: query, ref: "duplicate rate, week of 2026-09-07 vs week of 2026-06-01", date: 2026-09-15}
+    metrics:
+      - {name: duplicate_rate_before, value: 3.2, unit: percent, qualifier: exact}
+      - {name: duplicate_rate_after, value: 0.1, unit: percent, qualifier: approx}
+    retired_wording:
+      - "eliminated all duplicate events"
+
+  - id: TRK-003
+    claim: Late-arriving events are replayed by a daily backfill job.
+    status: verified
+    maturity: production
+    ownership: main_contributor
+    evidence:
+      - {type: code, ref: "tracking-pipeline@4f2a9c1:jobs/backfill.py", date: 2026-10-02}
+
+  - id: TRK-004
+    claim: The pipeline handles a large daily event volume.
+    status: pending
+    maturity: production
+    ownership: owner
+    metrics:
+      - {name: events_per_day_millions, value: 40, unit: count, qualifier: approx}

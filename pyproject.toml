@@ -1,0 +1,17 @@
+[project]
+name = "career-ledger"
+version = "0.1.0"
+description = "A fact ledger and a resume linter. Every resume claim must trace to a verified fact."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.6", "PyYAML>=6.0", "Jinja2>=3.1", "pypdf>=4.0"]
+
+[project.scripts]
+ledger = "career_ledger.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/career_ledger"]

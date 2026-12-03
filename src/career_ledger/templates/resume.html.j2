@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ resume.language }}">
+<head>
+<meta charset="utf-8">
+<title>{{ resume.name }}</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font: 10pt/1.45 -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", Arial, sans-serif; color: #1c1c1c; margin: 0 auto; max-width: 180mm; }
+  h1 { font-size: 20pt; margin: 0 0 2pt; }
+  .headline { font-size: 10.5pt; color: #333; margin: 0 0 3pt; }
+  .contact { color: #555; font-size: 9pt; margin: 0 0 8pt; }
+  h2 { font-size: 10.5pt; letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid #999; padding-bottom: 2pt; margin: 11pt 0 5pt; }
+  .job { display: flex; justify-content: space-between; font-weight: 600; margin-top: 6pt; }
+  .job span:last-child { font-weight: 400; color: #555; }
+  ul { margin: 3pt 0 0; padding-left: 14pt; }
+  li { margin: 1.5pt 0; }
+  p { margin: 2pt 0; }
+  .facts { font: 7pt/1 ui-monospace, Menlo, Consolas, monospace; color: #8a8a8a; white-space: nowrap; margin-left: 3pt; }
+</style>
+</head>
+<body>
+{%- macro facts(bullet) -%}
+{% if annotate and bullet.facts %}<span class="facts">[{{ bullet.facts | join(", ") }}]</span>{% endif %}
+{%- endmacro %}
+<h1>{{ resume.name }}</h1>
+<p class="headline">{{ resume.headline.text }}{{ facts(resume.headline) }}</p>
+{% if resume.contact %}<p class="contact">{{ resume.contact | join("  |  ") }}</p>{% endif %}
+{% if resume.summary %}
+<h2>{{ labels.summary }}</h2>
+<ul>{% for b in resume.summary %}<li>{{ b.text }}{{ facts(b) }}</li>{% endfor %}</ul>
+{% endif %}
+{% if resume.skills %}
+<h2>{{ labels.skills }}</h2>
+{% for s in resume.skills %}<p>{{ s }}</p>{% endfor %}
+{% endif %}
+<h2>{{ labels.experience }}</h2>
+{% for exp in resume.experience %}
+<div class="job"><span>{{ exp.employer }} · {{ exp.title }}</span><span>{{ exp.period }}</span></div>
+<ul>{% for b in exp.bullets %}<li>{{ b.text }}{{ facts(b) }}</li>{% endfor %}</ul>
+{% endfor %}
+{% if resume.education %}
+<h2>{{ labels.education }}</h2>
+{% for e in resume.education %}<p>{{ e }}</p>{% endfor %}
+{% endif %}
+</body>
+</html>

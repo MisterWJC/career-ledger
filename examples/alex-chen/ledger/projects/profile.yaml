@@ -1,0 +1,13 @@
+# Fictional candidate. Every name, employer and number in this example is invented.
+project: profile
+employer: n/a
+facts:
+  - id: PRO-001
+    claim: Alex Chen has worked in data engineering since 2019.
+    status: verified
+    maturity: production
+    ownership: owner
+    evidence:
+      - {type: document, ref: "employment records, 2019 to 2026", date: 2026-11-01}
+    metrics:
+      - {name: years_of_experience, value: 7, unit: count, qualifier: exact}

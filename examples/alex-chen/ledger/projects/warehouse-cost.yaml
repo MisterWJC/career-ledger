@@ -1,0 +1,33 @@
+# Fictional project at a fictional logistics company.
+project: warehouse-cost
+employer: Northwind Parcel
+facts:
+  - id: WHC-001
+    claim: Partition pruning and a query review lowered the monthly warehouse compute cost.
+    status: verified
+    maturity: production
+    ownership: main_contributor
+    evidence:
+      - {type: measurement, ref: "billing export, 2026-05 vs 2026-08", date: 2026-09-03}
+    metrics:
+      - {name: compute_cost_reduction, value: 15, max: 20, unit: percent, qualifier: approx}
+    retired_wording:
+      - "cut warehouse cost by nearly 30%"
+
+  - id: WHC-002
+    claim: The platform team built a query-review bot. Alex wrote the rule engine.
+    status: verified
+    maturity: internal_beta
+    ownership: main_contributor
+    evidence:
+      - {type: code, ref: "query-review-bot@9be01d7:rules/", date: 2026-08-20}
+    metrics:
+      - {name: rules, value: 12, unit: count, qualifier: at_least}
+
+  - id: WHC-003
+    claim: A lineage-based impact report for schema changes exists as a prototype.
+    status: verified
+    maturity: prototype
+    ownership: owner
+    evidence:
+      - {type: code, ref: "lineage-impact@1c77e02:report.py", date: 2026-10-20}

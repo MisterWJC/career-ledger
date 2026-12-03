@@ -1,0 +1,32 @@
+# 虚构简历。与英文版逐条对应，引用相同的事实，数字一致。
+language: zh
+name: Alex Chen
+headline:
+  text: 资深数据工程师，7 年数据管道与数仓成本治理经验。
+  facts: [PRO-001]
+contact:
+  - alex.chen@example.com
+  - 葡萄牙里斯本
+summary:
+  - text: 负责生产环境的包裹事件管道，汇总来自 14 家承运商的扫描事件。
+    facts: [TRK-001]
+skills:
+  - "数据管道：Python、SQL、Airflow、Kafka、Spark"
+  - "数仓：dbt、BigQuery、分区与聚簇、成本评审"
+experience:
+  - employer: Northwind Parcel
+    title: 资深数据工程师
+    period: 2022 - 至今
+    bullets:
+      - text: 按事件键去重，将重复扫描事件比例由 3.2% 降至约 0.1%。
+        facts: [TRK-002]
+      - text: 作为主要贡献者开发每日回补作业，重放迟到事件。
+        facts: [TRK-003]
+      - text: 通过分区裁剪和查询评审，将月度数仓计算成本降低 15-20%。
+        facts: [WHC-001]
+      - text: 为平台团队的查询评审机器人（内测）编写规则引擎，已有 12+ 条规则。
+        facts: [WHC-002]
+      - text: 搭建基于血缘的表结构变更影响报告原型。
+        facts: [WHC-003]
+education:
+  - 计算机科学学士，示例大学，2019
