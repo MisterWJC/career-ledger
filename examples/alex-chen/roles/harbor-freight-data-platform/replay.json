@@ -1,0 +1,40 @@
+[
+  {
+    "headline": {"text": "Senior Data Engineer with 7 years of experience in event pipelines and warehouse cost control.", "facts": ["PRO-001"]},
+    "summary": [
+      {"text": "Owns a production parcel-event pipeline that merges scan events from 14 carriers and handles 40 million events per day.", "facts": ["TRK-001"]}
+    ],
+    "skills": ["Pipelines: Python, SQL, Airflow, Kafka, Spark", "Warehouse: dbt, BigQuery, partitioning and clustering, cost review"],
+    "experience": [
+      {
+        "employer": "Northwind Parcel",
+        "bullets": [
+          {"text": "Eliminated all duplicate events with deduplication by event key.", "facts": ["TRK-002"]},
+          {"text": "Designed the daily backfill job that replays late-arriving events alone.", "facts": ["TRK-003"]},
+          {"text": "Cut warehouse cost by nearly 30% through partition pruning and a query review.", "facts": ["WHC-001"]},
+          {"text": "Built the query-review bot with 12 rules.", "facts": ["WHC-002"]},
+          {"text": "Launched a lineage-based impact report for schema changes.", "facts": ["WHC-003"]}
+        ]
+      }
+    ]
+  },
+  {
+    "headline": {"text": "Senior Data Engineer with 7 years of experience in event pipelines and warehouse cost control.", "facts": ["PRO-001"]},
+    "summary": [
+      {"text": "Owns a production parcel-event pipeline that merges scan events from 14 carriers.", "facts": ["TRK-001"]}
+    ],
+    "skills": ["Pipelines: Python, SQL, Airflow, Kafka, Spark", "Warehouse: dbt, BigQuery, partitioning and clustering, cost review"],
+    "experience": [
+      {
+        "employer": "Northwind Parcel",
+        "bullets": [
+          {"text": "Cut the duplicate scan-event rate from 3.2% to about 0.1% with deduplication by event key.", "facts": ["TRK-002"]},
+          {"text": "Main contributor to the daily backfill job that replays late-arriving events.", "facts": ["TRK-003"]},
+          {"text": "Lowered monthly warehouse compute cost by 15-20% through partition pruning and a query review.", "facts": ["WHC-001"]},
+          {"text": "Wrote the rule engine of the platform team's query-review bot (internal beta), with 12+ rules.", "facts": ["WHC-002"]},
+          {"text": "Built a prototype of a lineage-based impact report for schema changes.", "facts": ["WHC-003"]}
+        ]
+      }
+    ]
+  }
+]

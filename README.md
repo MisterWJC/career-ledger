@@ -97,6 +97,55 @@ sensitive_patterns:
   - {name: internal project code, pattern: "PROJ-[A-Z]+"}
 ```
 
+## Drafting with a model
+
+`ledger draft` writes a resume for one job description. A model writes the text. The linter decides whether it ships.
+
+```text
+job description + verified facts  ->  model writes a draft
+                                          |
+                          linter checks the draft (rules L001-L008)
+                                          |
+                     findings?  -- yes -->  findings go back to the model, next round
+                         |
+                         no  ->  the draft is written to drafts/
+```
+
+- The model sees verified facts only. It cannot cite a pending fact, because it never receives one.
+- The model writes the headline, the summary, the skills and the bullets. Names, titles, dates and education come from the base resume, so the model cannot change them.
+- A draft that still fails after `--max-rounds` is not written.
+
+Try the loop without an API key. The example ships two recorded drafts, written by hand for the demo. The first one overclaims in eight places. The second one is clean.
+
+```bash
+.venv/bin/ledger draft examples/alex-chen \
+  --jd examples/alex-chen/roles/harbor-freight-data-platform/jd.md \
+  --replay examples/alex-chen/roles/harbor-freight-data-platform/replay.json
+```
+
+```text
+round 1: 8 finding(s)
+  experience[0].bullets[0]: L006 retired wording of TRK-002: 'eliminated all duplicate events'
+  experience[0].bullets[1]: L005 fact TRK-003 has ownership 'main_contributor', but the text says 'alone'
+  experience[0].bullets[2]: L004 number 'nearly 30%' is not in the cited facts
+  experience[0].bullets[2]: L006 retired wording of WHC-001: 'cut warehouse cost by nearly 30%'
+  experience[0].bullets[3]: L003 fact WHC-002 is internal_beta; say so, for example 'beta'
+  experience[0].bullets[3]: L004 number '12': metric 'rules' is a lower bound, write it as 12+
+  experience[0].bullets[4]: L003 fact WHC-003 is prototype; say so, for example 'prototype'
+  summary[0]: L004 number '40 million' is not in the cited facts
+round 2: 0 finding(s)
+accepted after 2 round(s); wrote examples/alex-chen/drafts/harbor-freight-data-platform.en.yaml
+```
+
+To draft with Claude, install the optional client and set `ANTHROPIC_API_KEY`:
+
+```bash
+uv pip install --python .venv/bin/python -e ".[draft]"
+.venv/bin/ledger draft examples/alex-chen --jd examples/alex-chen/roles/harbor-freight-data-platform/jd.md
+```
+
+The default model is `claude-opus-5-5`. Change it with `--model`, and the reasoning depth with `--effort`. Each round is one API call that returns structured output, so the draft always parses.
+
 ## What a failure looks like
 
 Change one bullet in the example to `Cut warehouse cost by nearly 30% with 20 rules.` and run the check again:
@@ -127,4 +176,5 @@ The command exits with code 1 when it finds a problem, so it can gate a CI job.
 
 1. Ledger schema, loader, L001, L002, L004, L006. **Done.**
 2. HTML and PDF rendering, L003, L005, L007, L008, L009, CI. **Done.**
-3. An agent skill for intake, new roles, and post-interview updates.
+3. The draft loop: a model writes, the linter gates. **Done.** The Claude path is covered by tests through recorded drafts; it has not been run against the live API in this repository's CI.
+4. Guided intake that turns answers into ledger facts, and the same checks for interview answers.

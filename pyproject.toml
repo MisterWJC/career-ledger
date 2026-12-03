@@ -6,6 +6,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.6", "PyYAML>=6.0", "Jinja2>=3.1", "pypdf>=4.0"]
 
+[project.optional-dependencies]
+draft = ["anthropic>=2.16"]
+
 [project.scripts]
 ledger = "career_ledger.cli:main"
 

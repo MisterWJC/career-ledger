@@ -1,5 +1,6 @@
 """Tests. Each rule has one workspace that breaks only that rule."""
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ import yaml
 
 from career_ledger.checks import run_all
 from career_ledger.cli import main
+from career_ledger.draft import ReplayDrafter, draft_resume
 from career_ledger.numbers import extract
 from career_ledger.render import find_chrome, render_all, to_html
 from career_ledger.workspace import WorkspaceError, load
@@ -176,6 +178,47 @@ class RenderTests(unittest.TestCase):
             written, findings = render_all(ws, Path(tmp), pdf=True, annotate=False)
             self.assertEqual(findings, [])
             self.assertEqual(sum(p.suffix == ".pdf" for p in written), len(ws.resumes))
+
+
+class DraftLoopTests(unittest.TestCase):
+    ROLE = EXAMPLE / "roles" / "harbor-freight-data-platform"
+
+    def setUp(self):
+        self.ws = load(EXAMPLE)
+        self.base = self.ws.resumes["resume/resume.en.yaml"]
+        self.jd = (self.ROLE / "jd.md").read_text(encoding="utf-8")
+        self.drafts = json.loads((self.ROLE / "replay.json").read_text(encoding="utf-8"))
+
+    def test_bad_draft_is_rejected_then_fixed(self):
+        drafter = ReplayDrafter(self.drafts)
+        result = draft_resume(self.ws, self.base, self.jd, drafter)
+        self.assertTrue(result.accepted)
+        self.assertEqual(len(result.rounds), 2)
+        self.assertEqual({f.rule for f in result.rounds[0]}, {"L003", "L004", "L005", "L006"})
+        self.assertEqual(len(drafter.feedback), 1)
+        self.assertIn("L004", drafter.feedback[0])
+        self.assertEqual(result.resume.name, self.base.name)
+        self.assertEqual(result.resume.experience[0].period, self.base.experience[0].period)
+
+    def test_draft_that_never_passes_is_not_returned(self):
+        drafter = ReplayDrafter([self.drafts[0]] * 3)
+        result = draft_resume(self.ws, self.base, self.jd, drafter, max_rounds=3)
+        self.assertFalse(result.accepted)
+        self.assertIsNone(result.resume)
+        self.assertEqual(len(result.rounds), 3)
+
+    def test_unknown_employer_is_reported(self):
+        bad = copy.deepcopy(self.drafts[1])
+        bad["experience"][0]["employer"] = "Invented Corp"
+        result = draft_resume(self.ws, self.base, self.jd, ReplayDrafter([bad]), max_rounds=1)
+        self.assertIn("D001", {f.rule for f in result.rounds[0]})
+
+    def test_prompt_holds_verified_facts_only(self):
+        from career_ledger.draft import build_prompt
+
+        prompt = build_prompt(self.ws, self.base, self.jd)
+        self.assertIn("TRK-001", prompt)
+        self.assertNotIn("TRK-004", prompt)  # pending
 
 
 class WorkspaceTests(unittest.TestCase):
