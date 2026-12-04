@@ -201,9 +201,9 @@ The model proposes. It cannot verify:
 
 | Backend | Command it runs | Status |
 |---|---|---|
-| `claude-code` | `claude -p`, all tools off | Run live. See below. |
-| `codex` | `codex exec`, read-only sandbox | Written from the CLI help. Not run live yet. |
-| `antigravity` | `agy -p`, plan mode and sandbox | Written from the CLI help. Not run live yet. |
+| `claude-code` | `claude -p`, all tools off | Run live: `draft`, repair, `intake`. |
+| `codex` | `codex exec`, read-only sandbox | Run live: `draft`, one run. |
+| `antigravity` | `agy -p`, plan mode and sandbox | Run live: `draft`, one run. |
 | `api` | Claude API through the `anthropic` client | Needs `ANTHROPIC_API_KEY` and `pip install "career-ledger[draft]"`. Not run live yet. |
 
 - `--backend auto` is the default. It takes the first backend that is available, in the order of the table.
@@ -214,16 +214,18 @@ How a CLI backend works:
 
 - Each round is a new process that gets the whole transcript. No backend needs a resume flag.
 - Code does not trust the reply. The reply must parse as JSON and pass the pydantic model. A reply that fails gets one repair attempt.
-- Every preset turns the agent's tools off. A job description is outside text, and it must not drive a shell.
+- Every preset restricts the agent: Claude Code gets no tools, Codex gets a read-only sandbox, Antigravity gets plan mode and a sandbox. A job description is outside text, and it must not drive a shell.
 
-Live runs on 2026-12-04, through `claude-code`, with the fictional example:
+Live runs on 2026-12-04, with the fictional example:
 
-| Run | Result |
-|---|---|
-| `ledger draft`, English base resume, default model | Accepted in round 1 with 0 findings. |
-| `ledger draft`, Chinese base resume, `--model haiku` | Accepted in round 1 with 0 findings. |
-| Repair: the model gets the recorded overclaiming draft and its 8 findings | 0 findings after one round. |
-| `ledger intake` with follow-up questions | 8 questions answered, 1 left open, 6 pending facts, 0 findings. |
+| Backend | Run | Result |
+|---|---|---|
+| `claude-code` | `ledger draft`, English base resume, default model | Accepted in round 1 with 0 findings. |
+| `claude-code` | `ledger draft`, Chinese base resume, `--model haiku` | Accepted in round 1 with 0 findings. |
+| `codex` | `ledger draft`, English base resume, default model | Accepted in round 1 with 0 findings. |
+| `antigravity` | `ledger draft`, English base resume, default model | Accepted in round 1 with 0 findings. |
+| `claude-code` | Repair: the model gets the recorded overclaiming draft and its 8 findings | 0 findings after one round. |
+| `claude-code` | `ledger intake` with follow-up questions | 8 questions answered, 1 left open, 6 pending facts, 0 findings. |
 
 A model reply changes from run to run, so your numbers will differ. The first intake run stored the year 2026 as a metric. The prompt now says that dates are not metrics.
 
@@ -269,7 +271,7 @@ In both modes the same linter decides.
 
 ## Known limits
 
-- Only the `claude-code` backend has been run live. The `codex`, `antigravity` and `api` backends are covered by tests through a stand-in command, not by a live run.
+- The `codex` and `antigravity` backends have one live `draft` run each. Their `intake` and repair paths are covered by tests through a stand-in command only. The `api` backend has not been run live.
 - CI calls no model. It runs the loops through recorded turns and a stand-in command.
 - The linter checks that a number exists in a cited fact. It does not check that the sentence around the number means the same thing.
 - L003 and L005 use fixed word lists. They catch common wording, not every phrasing.
