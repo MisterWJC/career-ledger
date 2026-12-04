@@ -43,6 +43,6 @@ The job description tells you what to emphasize. It never adds facts.
 
 ## Never
 
-- Never set `status: verified`, and never add evidence. Only the candidate does that.
+- Never set `status: verified`, never add evidence, and never run `ledger verify`. Only the candidate does that.
 - Never change a fact, a metric or `ledger.yaml` to make a finding go away.
 - Never report success without the output of the last `ledger check` run.

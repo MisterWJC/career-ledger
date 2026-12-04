@@ -75,6 +75,7 @@ This run calls no model. `--replay` feeds two recorded drafts through the real l
 | Command | What it does | Who decides |
 |---|---|---|
 | `ledger intake` | Turns project notes into facts and asks follow-up questions. | The model proposes. Code stores every fact as `pending`. |
+| `ledger verify` | Adds evidence to a fact and sets it to `verified`. | A person only. The command asks for confirmation. |
 | `ledger draft` | Writes a resume for one job description. | The model writes. The linter gates. A failed draft is not written. |
 | `ledger check` | Lints every resume and every interview answer. | Code only. |
 | `ledger render` | Writes HTML and PDF, and checks the PDF against the source. | Code only. |
@@ -180,8 +181,25 @@ The model proposes. It cannot verify:
 
 - Code assigns the fact IDs.
 - Code stores every fact as `pending`, with no evidence. A pending fact cannot be cited (L002).
-- A fact becomes citable after a person adds evidence and sets `status: verified`.
+- A fact becomes citable after a person runs `ledger verify`.
 - Code checks that every number in a claim has a metric (I001). A gap goes back to the model.
+
+## Verify: a person adds evidence
+
+```bash
+.venv/bin/ledger verify examples/alex-chen TRK-004 --type query --ref "events per day, week of 2026-11-02"
+```
+
+```text
+TRK-004 [pending -> verified] The pipeline handles a large daily event volume.
+  evidence: query, events per day, week of 2026-11-02, 2026-12-04
+Is this evidence real, and does it support the claim? [y/N]
+```
+
+- The command adds one evidence entry and sets the status to `verified`. It changes those lines only. Comments and layout stay.
+- It parses the edited file and writes it only when the result is exactly the intended change.
+- It asks a person to confirm. Without a terminal it stops, unless the caller passes `--yes` on purpose.
+- `AGENTS.md` tells a coding agent never to run it.
 
 ## Draft: a model writes, the linter gates
 
@@ -267,7 +285,7 @@ In both modes the same linter decides.
 - **The model gets less, not more.** It never sees unverified facts, and it never owns IDs, statuses, names or dates.
 - **Replay instead of mocks.** The model sits behind a small interface. Tests and demos feed recorded turns through the same loop that production uses.
 - **No API key required.** The model is a command that turns a prompt into text. Code validates the text. So any agent CLI works, and a subscription is enough.
-- **Small surface.** About 1,300 lines of Python. Four runtime dependencies. The Claude API client is optional.
+- **Small surface.** About 1,450 lines of Python. Four runtime dependencies. The Claude API client is optional.
 
 ## Known limits
 
@@ -276,7 +294,7 @@ In both modes the same linter decides.
 - The linter checks that a number exists in a cited fact. It does not check that the sentence around the number means the same thing.
 - L003 and L005 use fixed word lists. They catch common wording, not every phrasing.
 - Number words such as "three" are not checked. A bare four-digit number from 1990 to 2100 is read as a year.
-- There is no command to promote a fact from pending to verified. Edit the YAML.
+- `ledger verify` records the evidence that a person names. It does not check that the evidence exists or that it supports the claim.
 
 ## Development
 

@@ -148,7 +148,39 @@ def _intake(ws, args) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     print(f"wrote {len(project.facts)} pending fact(s) to {target}")
-    print("A fact becomes citable after you add evidence and set its status to verified.")
+    print("A fact becomes citable after you add evidence: ledger verify <workspace> <fact id> --type ... --ref ...")
+    return 0
+
+
+def _verify(ws, args) -> int:
+    from datetime import date
+
+    from .schema import Evidence
+    from .verify import VerifyError, verify
+
+    try:
+        when = date.fromisoformat(args.date) if args.date else date.today()
+    except ValueError:
+        print(f"error: --date must be YYYY-MM-DD, not '{args.date}'", file=sys.stderr)
+        return 2
+    try:
+        path, fact, text = verify(ws.root, args.fact_id, Evidence(type=args.type, ref=args.ref, date=when))
+    except VerifyError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    before = ws.facts[args.fact_id]
+    print(f"{fact.id} [{before.status} -> verified] {fact.claim}")
+    print(f"  evidence: {args.type}, {args.ref}, {when}")
+    # Verification is a person's decision. Without a terminal, the caller must pass --yes on purpose.
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("error: verify needs a person; run it in a terminal, or pass --yes", file=sys.stderr)
+            return 2
+        if input("Is this evidence real, and does it support the claim? [y/N] ").strip().lower() != "y":
+            print("nothing was written")
+            return 1
+    path.write_text(text, encoding="utf-8")
+    print(f"wrote {path}")
     return 0
 
 
@@ -184,6 +216,15 @@ def main(argv: list[str] | None = None) -> int:
     trace.add_argument("workspace", type=Path)
     trace.add_argument("fact_id")
     trace.set_defaults(func=_trace)
+
+    verify = sub.add_parser("verify", help="add evidence to a fact and set its status to verified")
+    verify.add_argument("workspace", type=Path)
+    verify.add_argument("fact_id")
+    verify.add_argument("--type", required=True, choices=["code", "query", "measurement", "document", "user_statement"])
+    verify.add_argument("--ref", required=True, help="where the evidence is: a commit and path, a query, a document")
+    verify.add_argument("--date", help="date of the evidence, YYYY-MM-DD; default is today")
+    verify.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    verify.set_defaults(func=_verify)
 
     draft = sub.add_parser("draft", help="draft a resume for a job description; the linter gates the result")
     draft.add_argument("workspace", type=Path)

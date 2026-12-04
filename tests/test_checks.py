@@ -1,7 +1,9 @@
 """Tests. Each rule has one workspace that breaks only that rule."""
 import copy
+import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -372,14 +374,73 @@ class IntakeTests(unittest.TestCase):
         self.assertTrue(all(not f.evidence for f in project.facts))
 
 
+class VerifyTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(shutil.copytree(EXAMPLE, Path(self.enterContext(tempfile.TemporaryDirectory())) / "ws"))
+        self.file = self.root / "ledger/projects/parcel-tracking.yaml"
+        self.before = self.file.read_text(encoding="utf-8")
+
+    def run_verify(self, *args):
+        with mock.patch("sys.stdin", io.StringIO("")):  # not a terminal
+            return main(["verify", str(self.root), *args])
+
+    def test_pending_fact_becomes_verified_and_citable(self):
+        self.assertEqual(load(self.root).facts["TRK-004"].status, "pending")
+        code = self.run_verify("TRK-004", "--type", "query", "--ref", 'events per day, "week 45"', "--date", "2026-11-10", "--yes")
+        self.assertEqual(code, 0)
+        fact = load(self.root).facts["TRK-004"]
+        self.assertEqual((fact.status, len(fact.evidence), fact.evidence[0].ref), ("verified", 1, 'events per day, "week 45"'))
+        # Only the fact changes: one status line, and two new lines. The comment and the layout stay.
+        after = self.file.read_text(encoding="utf-8")
+        self.assertTrue(after.startswith("# Fictional project"))
+        self.assertEqual(len(after.splitlines()) - len(self.before.splitlines()), 2)
+        self.assertEqual(len(set(self.before.splitlines()) - set(after.splitlines())), 1)
+
+    def test_more_evidence_on_a_verified_fact(self):
+        self.assertEqual(self.run_verify("TRK-001", "--type", "document", "--ref", "design doc v3", "--yes"), 0)
+        self.assertEqual([e.type for e in load(self.root).facts["TRK-001"].evidence], ["code", "document"])
+
+    def test_without_a_terminal_and_without_yes_nothing_is_written(self):
+        self.assertEqual(self.run_verify("TRK-004", "--type", "query", "--ref", "x"), 2)
+        self.assertEqual(self.file.read_text(encoding="utf-8"), self.before)
+
+    def test_unknown_fact_and_bad_date(self):
+        self.assertEqual(self.run_verify("ZZZ-999", "--type", "code", "--ref", "x", "--yes"), 2)
+        self.assertEqual(self.run_verify("TRK-004", "--type", "code", "--ref", "x", "--date", "12/04", "--yes"), 2)
+        self.assertEqual(self.file.read_text(encoding="utf-8"), self.before)
+
+    def test_fact_written_by_intake(self):
+        # intake writes block-style YAML with list items at column 0, and with an empty evidence list left out
+        turns = json.loads((EXAMPLE / "intake/route-eta.replay.json").read_text(encoding="utf-8"))["turns"]
+        result = run_intake("notes", ReplayInterviewer(turns[-1:]), None)
+        project = to_project("route-eta", "Northwind Parcel", result.facts, set())
+        target = self.root / "ledger/projects/route-eta.yaml"
+        dumped = yaml.safe_dump(project.model_dump(mode="json", exclude_defaults=True), allow_unicode=True, sort_keys=False)
+        target.write_text(dumped, encoding="utf-8")
+        last = project.facts[-1].id
+        self.assertEqual(self.run_verify(last, "--type", "user_statement", "--ref", "interview notes", "--yes"), 0)
+        facts = load(self.root).facts
+        self.assertEqual(facts[last].status, "verified")
+        self.assertEqual(facts[project.facts[0].id].status, "pending")
+
+    def test_empty_evidence_list_and_an_edit_that_cannot_be_made(self):
+        from career_ledger.schema import Evidence
+        from career_ledger.verify import VerifyError, edit
+
+        evidence = Evidence(type="code", ref="repo@abc", date="2026-01-01")
+        text = "facts:\n  - id: AAA-001\n    status: pending\n    evidence: []\n  - id: AAA-002\n    status: pending\n"
+        edited = yaml.safe_load(edit(text, "AAA-001", evidence))["facts"]
+        self.assertEqual((edited[0]["status"], len(edited[0]["evidence"]), edited[1]["status"]), ("verified", 1, "pending"))
+        with self.assertRaises(VerifyError):  # a flow-style fact has no "- id:" line of its own
+            edit("facts: [{id: AAA-001, status: pending}]\n", "AAA-001", evidence)
+
+
 class WorkspaceTests(unittest.TestCase):
     def test_example_workspace_is_clean(self):
         self.assertEqual(run_all(load(EXAMPLE)), [])
         self.assertEqual(main(["check", str(EXAMPLE)]), 0)
 
     def test_role_resume_is_not_compared_with_the_base_resume(self):
-        import shutil
-
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(shutil.copytree(EXAMPLE, Path(tmp) / "ws"))
             role = yaml.safe_load((root / "resume/resume.en.yaml").read_text(encoding="utf-8"))
