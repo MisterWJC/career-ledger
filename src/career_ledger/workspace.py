@@ -31,11 +31,17 @@ class Workspace:
         return (self.resumes.get(file) or self.answers[file]).claims()
 
     def groups(self) -> list[list[str]]:
-        """Return the sets of files that are language versions of the same content."""
+        """Return the sets of files that are language versions of the same content.
+
+        Resumes named <name>.<language>.yaml share a group when <name> is the same. Answers share a group per project.
+        """
+        by_name: dict[str, list[str]] = {}
+        for file in sorted(self.resumes):
+            by_name.setdefault(Path(file).name.split(".")[0], []).append(file)
         by_project: dict[str, list[str]] = {}
         for file in sorted(self.answers):
             by_project.setdefault(self.answers[file].project, []).append(file)
-        return [sorted(self.resumes)] + list(by_project.values())
+        return list(by_name.values()) + list(by_project.values())
 
     def texts(self, file: str) -> list[tuple[str, str]]:
         """Return every text of one document that a reader or listener gets, with its location."""

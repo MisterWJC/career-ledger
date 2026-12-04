@@ -6,6 +6,8 @@
 
 **A resume that cannot overclaim.** Every line in your resume and every interview answer must trace to a verified fact. A linter enforces it. A model may write the text, but code decides what ships.
 
+The model runs through the agent CLI you already use: Claude Code, Codex or Antigravity. No API key is needed.
+
 ![Example resume with the cited fact IDs shown next to each claim](docs/example-annotated.png)
 
 *The fictional example, rendered with `--annotate`. Each claim shows the fact IDs it relies on.*
@@ -58,7 +60,7 @@ round 2: 0 finding(s)
 accepted after 2 round(s); wrote examples/alex-chen/drafts/harbor-freight-data-platform.en.yaml
 ```
 
-This run needs no API key. `--replay` feeds two recorded drafts through the real loop. The drafts were written by hand for the demo. The candidate, the employer and every number in `examples/` are invented.
+This run calls no model. `--replay` feeds two recorded drafts through the real loop. The drafts were written by hand for the demo. The candidate, the employer and every number in `examples/` are invented.
 
 ## How it works
 
@@ -103,7 +105,7 @@ A verified fact must have evidence. Unknown keys are errors, so a typo cannot hi
 
 ## Claims: resumes and interview answers
 
-A resume is one YAML file per language under `resume/`. Each line cites its facts:
+A resume is one YAML file per language under `resume/`, named `<name>.<language>.yaml`. Each line cites its facts:
 
 ```yaml
 - text: Lowered monthly warehouse compute cost by 15-20% through partition pruning and a query review.
@@ -122,7 +124,7 @@ Interview answers work the same way, under `answers/`, one file per project and 
   facts: [TRK-001, TRK-002]
 ```
 
-Files of the same resume or project are treated as language versions. They must cite the same facts and state the same numbers.
+Resume files with the same `<name>`, and answer files of the same project, are language versions of each other. They must cite the same facts and state the same numbers. A resume for one role, such as `resume/harbor-freight.en.yaml`, has its own name, so it may choose and order its claims freely.
 
 ## The rules
 
@@ -189,14 +191,63 @@ The model proposes. It cannot verify:
 - The model writes the headline, the summary, the skills and the bullets. Names, titles, dates and education come from the base resume, so the model cannot change them.
 - The linter checks each draft. The findings go back to the model. A draft that still fails after `--max-rounds` is not written.
 
-To draft with Claude, install the optional client and set `ANTHROPIC_API_KEY`:
-
 ```bash
-uv pip install --python .venv/bin/python -e ".[draft]"
 .venv/bin/ledger draft examples/alex-chen --jd examples/alex-chen/roles/harbor-freight-data-platform/jd.md
 ```
 
-The default model is `claude-opus-5-5`. Change it with `--model`, and the reasoning depth with `--effort`. Each round is one API call that returns structured output, so the draft always parses. `ledger intake` uses the same client.
+## Model backends: no API key needed
+
+`draft` and `intake` use an agent CLI that you are already logged in to. A subscription is enough.
+
+| Backend | Command it runs | Status |
+|---|---|---|
+| `claude-code` | `claude -p`, all tools off | Run live. See below. |
+| `codex` | `codex exec`, read-only sandbox | Written from the CLI help. Not run live yet. |
+| `antigravity` | `agy -p`, plan mode and sandbox | Written from the CLI help. Not run live yet. |
+| `api` | Claude API through the `anthropic` client | Needs `ANTHROPIC_API_KEY` and `pip install "career-ledger[draft]"`. Not run live yet. |
+
+- `--backend auto` is the default. It takes the first backend that is available, in the order of the table.
+- `--backend-cmd "<command>"` runs any other tool. The command reads the prompt on stdin, or in place of `{prompt}`. It prints the reply, or writes it to the file `{out}`.
+- `--model` sets the model of the backend. Without it, the backend uses its own default.
+
+How a CLI backend works:
+
+- Each round is a new process that gets the whole transcript. No backend needs a resume flag.
+- Code does not trust the reply. The reply must parse as JSON and pass the pydantic model. A reply that fails gets one repair attempt.
+- Every preset turns the agent's tools off. A job description is outside text, and it must not drive a shell.
+
+Live runs on 2026-12-04, through `claude-code`, with the fictional example:
+
+| Run | Result |
+|---|---|
+| `ledger draft`, English base resume, default model | Accepted in round 1 with 0 findings. |
+| `ledger draft`, Chinese base resume, `--model haiku` | Accepted in round 1 with 0 findings. |
+| Repair: the model gets the recorded overclaiming draft and its 8 findings | 0 findings after one round. |
+| `ledger intake` with follow-up questions | 8 questions answered, 1 left open, 6 pending facts, 0 findings. |
+
+A model reply changes from run to run, so your numbers will differ. The first intake run stored the year 2026 as a metric. The prompt now says that dates are not metrics.
+
+## Agent mode: let your coding agent drive
+
+You can also skip `ledger draft`. Give [AGENTS.md](AGENTS.md) to your coding agent and ask it for a resume. The agent writes the YAML, runs `ledger check`, and fixes the findings until the check is clean.
+
+```text
+> Draft an English resume for roles/harbor-freight-data-platform/jd.md. Follow AGENTS.md.
+
+resume/harbor-freight-data-platform.en.yaml
+ledger check .  ->  8 facts, 3 resume(s), 2 answer file(s), 0 finding(s)
+Left out on purpose: the "about 40M events/day" figure (TRK-004). The fact is still pending.
+```
+
+This is a summary of a live run with Claude Code on 2026-12-04. The agent was allowed to read, write, and run `ledger check`. It did not edit the ledger.
+
+| | `ledger draft` | Agent mode |
+|---|---|---|
+| Who runs the loop | Code. The round limit is fixed. | The agent, by following `AGENTS.md`. |
+| Agent tools | Off. | File edits and `ledger check`. |
+| Best for | Scripts and CI. | Interactive work, where you want to discuss the draft. |
+
+In both modes the same linter decides.
 
 ## Render and trace
 
@@ -213,11 +264,13 @@ The default model is `claude-opus-5-5`. Change it with `--model`, and the reason
 - **Deterministic gates, not model judgment.** A second model that "reviews" the first one can repeat the same mistake. A rule that compares a number with a metric cannot.
 - **The model gets less, not more.** It never sees unverified facts, and it never owns IDs, statuses, names or dates.
 - **Replay instead of mocks.** The model sits behind a small interface. Tests and demos feed recorded turns through the same loop that production uses.
-- **Small surface.** About 1,200 lines of Python. Four runtime dependencies. The Claude client is optional.
+- **No API key required.** The model is a command that turns a prompt into text. Code validates the text. So any agent CLI works, and a subscription is enough.
+- **Small surface.** About 1,300 lines of Python. Four runtime dependencies. The Claude API client is optional.
 
 ## Known limits
 
-- The Claude paths of `draft` and `intake` are covered by tests through recorded turns. They have not been run against the live API in this repository's CI.
+- Only the `claude-code` backend has been run live. The `codex`, `antigravity` and `api` backends are covered by tests through a stand-in command, not by a live run.
+- CI calls no model. It runs the loops through recorded turns and a stand-in command.
 - The linter checks that a number exists in a cited fact. It does not check that the sentence around the number means the same thing.
 - L003 and L005 use fixed word lists. They catch common wording, not every phrasing.
 - Number words such as "three" are not checked. A bare four-digit number from 1990 to 2100 is read as a year.

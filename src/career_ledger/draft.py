@@ -8,7 +8,7 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from .checks import Finding, run_all
-from .llm import DEFAULT_MODEL, ClaudeSession, ModelError
+from .llm import ModelError
 from .schema import Bullet, Experience, Resume
 from .workspace import Workspace
 
@@ -57,13 +57,8 @@ class Drafter(Protocol):
     def revise(self, feedback: str) -> Draft: ...
 
 
-def claude_drafter(model: str = DEFAULT_MODEL, effort: str = "medium") -> Drafter:
-    """Drafter backed by the Claude API."""
-    return ClaudeSession(Draft, model=model, effort=effort)
-
-
 class ReplayDrafter:
-    """Drafter that replays recorded drafts. It needs no API key. Use it for tests and demos."""
+    """Drafter that replays recorded drafts. It calls no model. Use it for tests and demos."""
 
     def __init__(self, drafts: list[dict]):
         self._drafts = [Draft.model_validate(d) for d in drafts]

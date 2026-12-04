@@ -32,12 +32,41 @@ def _render(ws, args) -> int:
     return 1 if findings else 0
 
 
+def _model_args(parser) -> None:
+    from .llm import BACKEND_ORDER
+
+    parser.add_argument(
+        "--backend",
+        default="auto",
+        choices=["auto", *BACKEND_ORDER],
+        help="model backend; auto takes the first one available: " + ", ".join(BACKEND_ORDER),
+    )
+    parser.add_argument(
+        "--backend-cmd",
+        help="any command that reads the prompt on stdin (or as {prompt}) and prints the reply (or writes it to {out})",
+    )
+    parser.add_argument("--model", help="model name for the backend; default is the backend's own default")
+    parser.add_argument(
+        "--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"], help="api backend only"
+    )
+
+
+def _open(output_format, args):
+    from .llm import open_session
+
+    name, session = open_session(
+        output_format, backend=args.backend, command=args.backend_cmd, model=args.model, effort=args.effort
+    )
+    print(f"backend: {name}")
+    return session
+
+
 def _draft(ws, args) -> int:
     import json
 
     import yaml
 
-    from .draft import ReplayDrafter, claude_drafter, draft_resume
+    from .draft import Draft, ReplayDrafter, draft_resume
     from .llm import ModelError
 
     base = ws.resumes.get(args.base)
@@ -48,10 +77,10 @@ def _draft(ws, args) -> int:
         if args.replay:
             drafter = ReplayDrafter(json.loads(args.replay.read_text(encoding="utf-8")))
         else:
-            drafter = claude_drafter(model=args.model, effort=args.effort)
+            drafter = _open(Draft, args)
         result = draft_resume(ws, base, args.jd.read_text(encoding="utf-8"), drafter, max_rounds=args.max_rounds)
     except ImportError:
-        print('error: the Claude API client is missing; run: pip install "career-ledger[draft]"', file=sys.stderr)
+        print('error: the api backend needs the Claude API client; run: pip install "career-ledger[draft]"', file=sys.stderr)
         return 2
     except ModelError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -76,7 +105,7 @@ def _intake(ws, args) -> int:
 
     import yaml
 
-    from .intake import ReplayInterviewer, claude_interviewer, run_intake, to_project
+    from .intake import IntakeTurn, ReplayInterviewer, run_intake, to_project
     from .llm import ModelError
 
     ask = None
@@ -90,12 +119,12 @@ def _intake(ws, args) -> int:
                 print(f"Q: {question}\nA: {answer}\n")
                 return answer
         else:
-            interviewer = claude_interviewer(model=args.model, effort=args.effort)
+            interviewer = _open(IntakeTurn, args)
             if sys.stdin.isatty() and not args.no_questions:
                 ask = lambda question: input(f"Q: {question}\nA: ")  # noqa: E731
         result = run_intake(args.notes.read_text(encoding="utf-8"), interviewer, ask, max_rounds=args.max_rounds)
     except ImportError:
-        print('error: the Claude API client is missing; run: pip install "career-ledger[draft]"', file=sys.stderr)
+        print('error: the api backend needs the Claude API client; run: pip install "career-ledger[draft]"', file=sys.stderr)
         return 2
     except ModelError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -162,8 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     draft.add_argument("--base", default="resume/resume.en.yaml", help="resume that supplies name, titles and dates")
     draft.add_argument("--out", type=Path, help="output file; default is drafts/<jd folder>.<language>.yaml")
     draft.add_argument("--max-rounds", type=int, default=4)
-    draft.add_argument("--model", default="claude-opus-5-5")
-    draft.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    _model_args(draft)
     draft.add_argument("--replay", type=Path, help="replay recorded drafts from a JSON file instead of calling the model")
     draft.set_defaults(func=_draft)
 
@@ -175,8 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     intake.add_argument("--max-rounds", type=int, default=3)
     intake.add_argument("--no-questions", action="store_true", help="do not ask follow-up questions")
     intake.add_argument("--dry-run", action="store_true", help="print the facts instead of writing them")
-    intake.add_argument("--model", default="claude-opus-5-5")
-    intake.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
+    _model_args(intake)
     intake.add_argument("--replay", type=Path, help="replay recorded turns and answers from a JSON file")
     intake.set_defaults(func=_intake)
 

@@ -8,7 +8,7 @@ from typing import Callable, Literal, Protocol
 from pydantic import BaseModel
 
 from .checks import Finding
-from .llm import DEFAULT_MODEL, ClaudeSession, ModelError
+from .llm import ModelError
 from .numbers import extract
 from .schema import Fact, Maturity, Metric, Ownership, Project
 
@@ -18,7 +18,7 @@ a careful interviewer would ask.
 A fact is one claim that could be checked on its own. Write each claim as one plain sentence.
 
 - Put every number of a claim into its metrics, with a unit and a qualifier: exact, at_least or approx. \
-For a range, use value and max. Use the unit "percent" for percentages.
+For a range, use value and max. Use the unit "percent" for percentages. Dates and years are not metrics.
 - Set ownership from what the candidate did personally: owner, main_contributor, contributor or team. \
 When the notes are unclear, choose the lower level and ask.
 - Set maturity: production, internal_beta, prototype, design_only or planned. When the notes are unclear, ask.
@@ -57,12 +57,8 @@ class Interviewer(Protocol):
     def revise(self, feedback: str) -> IntakeTurn: ...
 
 
-def claude_interviewer(model: str = DEFAULT_MODEL, effort: str = "medium") -> Interviewer:
-    return ClaudeSession(IntakeTurn, model=model, effort=effort)
-
-
 class ReplayInterviewer:
-    """Interviewer that replays recorded turns. It needs no API key."""
+    """Interviewer that replays recorded turns. It calls no model."""
 
     def __init__(self, turns: list[dict]):
         self._turns = [IntakeTurn.model_validate(t) for t in turns]

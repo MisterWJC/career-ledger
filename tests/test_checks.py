@@ -1,16 +1,20 @@
 """Tests. Each rule has one workspace that breaks only that rule."""
 import copy
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
 from career_ledger.checks import run_all
 from career_ledger.cli import main
-from career_ledger.draft import ReplayDrafter, draft_resume
+from career_ledger.draft import Draft, ReplayDrafter, draft_resume
 from career_ledger.intake import ReplayInterviewer, run_intake, to_project
+from career_ledger.llm import CliSession, ModelError, detect, parse_json
 from career_ledger.numbers import extract
 from career_ledger.render import find_chrome, render_all, to_html
 from career_ledger.workspace import WorkspaceError, load
@@ -222,6 +226,97 @@ class DraftLoopTests(unittest.TestCase):
         self.assertNotIn("TRK-004", prompt)  # pending
 
 
+# A stand-in for an agent CLI. It saves each prompt and prints the next recorded reply.
+FAKE_CLI = """
+import json, sys
+from pathlib import Path
+state, args = Path(sys.argv[1]), sys.argv[2:]
+turn = len(list(state.glob("prompt.*")))
+prompt = args[args.index("--prompt") + 1] if "--prompt" in args else sys.stdin.read()
+(state / f"prompt.{turn}").write_text(prompt, encoding="utf-8")
+reply = json.loads((state / "replies.json").read_text(encoding="utf-8"))[turn]
+if "--out" in args:
+    Path(args[args.index("--out") + 1]).write_text(reply, encoding="utf-8")
+else:
+    sys.stdout.write(reply)
+"""
+
+
+class BackendTests(unittest.TestCase):
+    def setUp(self):
+        self.ws = load(EXAMPLE)
+        self.base = self.ws.resumes["resume/resume.en.yaml"]
+        self.jd = (EXAMPLE / "roles/harbor-freight-data-platform/jd.md").read_text(encoding="utf-8")
+        self.drafts = json.loads((EXAMPLE / "roles/harbor-freight-data-platform/replay.json").read_text(encoding="utf-8"))
+        self.state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.state / "fake_cli.py").write_text(FAKE_CLI, encoding="utf-8")
+        self.argv = [sys.executable, str(self.state / "fake_cli.py"), str(self.state)]
+
+    def replies(self, *texts):
+        (self.state / "replies.json").write_text(json.dumps(texts), encoding="utf-8")
+
+    def prompt(self, turn):
+        return (self.state / f"prompt.{turn}").read_text(encoding="utf-8")
+
+    def test_cli_backend_runs_the_draft_loop(self):
+        bad, good = (json.dumps(d) for d in self.drafts)
+        self.replies(f"Here is the draft:\n```json\n{bad}\n```", good)
+        result = draft_resume(self.ws, self.base, self.jd, CliSession(Draft, self.argv))
+        self.assertTrue(result.accepted)
+        self.assertEqual(len(result.rounds), 2)
+        self.assertIn("JSON Schema", self.prompt(0))
+        # The second process gets the whole transcript: the first draft and the linter findings.
+        self.assertIn("<your_previous_output>", self.prompt(1))
+        self.assertIn("The linter rejected the draft", self.prompt(1))
+
+    def test_unusable_reply_gets_one_repair_attempt(self):
+        good = json.dumps(self.drafts[1])
+        self.replies("I cannot do that.", good)
+        result = draft_resume(self.ws, self.base, self.jd, CliSession(Draft, self.argv))
+        self.assertTrue(result.accepted)
+        self.assertIn("Your last reply was not usable", self.prompt(1))
+
+    def test_two_unusable_replies_stop_the_run(self):
+        self.replies("no JSON here", '{"headline": 1}')
+        with self.assertRaises(ModelError):
+            CliSession(Draft, self.argv).start("system", "prompt")
+
+    def test_prompt_as_argument_and_reply_in_a_file(self):
+        self.replies(json.dumps(self.drafts[1]))
+        session = CliSession(Draft, [*self.argv, "--prompt", "{prompt}", "--out", "{out}"])
+        self.assertEqual(session.start("system", "the prompt").headline.facts, self.drafts[1]["headline"]["facts"])
+        self.assertIn("the prompt", self.prompt(0))
+
+    def test_failed_command_is_reported(self):
+        with self.assertRaises(ModelError) as caught:
+            CliSession(Draft, [sys.executable, "-c", "import sys; sys.exit('boom')"]).start("system", "prompt")
+        self.assertIn("boom", str(caught.exception))
+        with self.assertRaises(ModelError):
+            CliSession(Draft, ["no-such-agent-cli"]).start("system", "prompt")
+
+    def test_parse_json_reads_a_wrapped_object(self):
+        self.assertEqual(parse_json('Sure.\n```json\n{"a": {"b": 1}}\n```\nDone.'), {"a": {"b": 1}})
+        with self.assertRaises(ValueError):
+            parse_json("no object")
+
+    def test_detect_takes_the_first_available_backend(self):
+        def which(*names):
+            return lambda name: f"/bin/{name}" if name in names else None
+
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "placeholder"}):
+            with mock.patch("career_ledger.llm.shutil.which", which("claude", "codex", "agy")):
+                self.assertEqual(detect(), "claude-code")
+            with mock.patch("career_ledger.llm.shutil.which", which("codex", "agy")):
+                self.assertEqual(detect(), "codex")
+            with mock.patch("career_ledger.llm.shutil.which", which("agy")):
+                self.assertEqual(detect(), "antigravity")
+            with mock.patch("career_ledger.llm.shutil.which", which()):
+                self.assertEqual(detect(), "api")
+        with mock.patch.dict(os.environ, clear=True), mock.patch("career_ledger.llm.shutil.which", which()):
+            with self.assertRaises(ModelError):
+                detect()
+
+
 class AnswerTests(unittest.TestCase):
     def check(self, en: str, zh: str | None = None) -> set[str]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,6 +376,20 @@ class WorkspaceTests(unittest.TestCase):
     def test_example_workspace_is_clean(self):
         self.assertEqual(run_all(load(EXAMPLE)), [])
         self.assertEqual(main(["check", str(EXAMPLE)]), 0)
+
+    def test_role_resume_is_not_compared_with_the_base_resume(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(shutil.copytree(EXAMPLE, Path(tmp) / "ws"))
+            role = yaml.safe_load((root / "resume/resume.en.yaml").read_text(encoding="utf-8"))
+            role["summary"] = role["summary"][:1]  # a role resume may drop and reorder claims
+            role["experience"][0]["bullets"].reverse()
+            (root / "resume/harbor-freight.en.yaml").write_text(yaml.safe_dump(role), encoding="utf-8")
+            self.assertEqual(run_all(load(root)), [])
+            # The same change in a file named resume.*.yaml is a language version, so L008 reports it.
+            (root / "resume/harbor-freight.en.yaml").rename(root / "resume/resume.pt.yaml")
+            self.assertEqual({f.rule for f in run_all(load(root))}, {"L008"})
 
     def test_verified_fact_needs_evidence(self):
         bad = copy.deepcopy(LEDGER)
